@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Зерделі Тест - Төлен Әбдік «Қонақтар»</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap');
+        
+        :root {
+            --kz-blue: #00AFCA;
+            --kz-gold: #FED400;
+        }
+
+        body {
+            font-family: 'Montserrat', sans-serif;
+            background: radial-gradient(circle, #004d7a 0%, #001a2e 100%);
+            min-height: 100vh;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .ornament-overlay {
+            background-image: url('https://www.transparenttextures.com/patterns/pinstriped-suit.png');
+            opacity: 0.1;
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .mirror { transform: scaleX(-1); }
+
+        .answer-panel {
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.1);
+            cursor: pointer;
+        }
+
+        .active-left {
+            background-color: #10b981 !important;
+            border-color: #fcd34d !important;
+            transform: scale(1.03);
+            box-shadow: 0 0 50px rgba(16, 185, 129, 0.8);
+            color: white !important;
+        }
+
+        .active-right {
+            background-color: #3b82f6 !important;
+            border-color: #fcd34d !important;
+            transform: scale(1.03);
+            box-shadow: 0 0 50px rgba(59, 130, 246, 0.8);
+            color: white !important;
+        }
+
+        .kz-card {
+            background: rgba(255, 255, 255, 0.98);
+            border: 2px solid var(--kz-gold);
+            z-index: 10;
+        }
+
+        @keyframes pulse-gold {
+            0% { box-shadow: 0 0 0 0 rgba(254, 212, 0, 0.4); }
+            70% { box-shadow: 0 0 0 20px rgba(254, 212, 0, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(254, 212, 0, 0); }
+        }
+        .pulse-effect { animation: pulse-gold 2s infinite; }
+
+        /* Custom sizing for extreme prominence */
+        .video-wrapper {
+            position: relative;
+            width: 100%;
+            height: 100%;
+        }
+
+        ::-webkit-scrollbar { width: 0; background: transparent; }
+    </style>
+</head>
+<body class="relative">
+
+    <div class="ornament-overlay"></div>
+
+    <!-- Main Container -->
+    <div class="flex-grow flex flex-col lg:flex-row w-full max-w-[1800px] mx-auto p-2 lg:p-4 gap-2 lg:gap-4 items-stretch h-screen overflow-hidden">
+        
+        <!-- LEFT OPTION (Desktop) -->
+        <div id="opt0" onclick="submitAnswer(0)" class="hidden lg:flex lg:w-1/6 answer-panel bg-white/10 backdrop-blur-md rounded-r-[3rem] items-center justify-center p-6 text-white border-r-8 border-white/20">
+            <div class="text-center">
+                <p class="text-[10px] font-black uppercase tracking-widest opacity-50 mb-4 italic">Сол иық</p>
+                <h3 id="text0" class="text-xl font-bold leading-tight">...</h3>
+            </div>
+        </div>
+
+        <!-- CENTER CONTENT -->
+        <div class="flex-grow flex flex-col gap-2 lg:gap-4 w-full lg:max-w-[70%] h-full">
+            
+            <!-- CAMERA PANEL (ENLARGED) -->
+            <div class="kz-card rounded-3xl lg:rounded-[2.5rem] p-1 lg:p-2 shadow-2xl flex-grow-[2] min-h-[300px] relative overflow-hidden">
+                <div class="video-wrapper bg-black rounded-2xl lg:rounded-[2rem] overflow-hidden border-2 border-slate-100">
+                    <div id="cameraLoader" class="absolute inset-0 bg-slate-900 z-20 flex flex-col items-center justify-center text-white text-center">
+                        <div class="w-12 h-12 border-4 border-yellow-400 border-t-transparent rounded-full animate-spin mb-4"></div>
+                        <p class="text-sm font-bold uppercase tracking-widest">Камера дайындалуда...</p>
+                    </div>
+                    <video id="webcam" class="hidden" playsinline></video>
+                    <canvas id="canvas" class="w-full h-full object-cover mirror"></canvas>
+                    
+                    <!-- Tilt Indicator -->
+                    <div class="absolute bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-6 bg-black/60 backdrop-blur px-6 py-2 rounded-full border border-white/20 z-30">
+                        <div class="w-32 h-2 bg-white/20 rounded-full overflow-hidden relative">
+                            <div id="tiltBar" class="absolute top-0 bottom-0 left-1/2 w-1.5 bg-yellow-400 transition-all duration-100"></div>
+                        </div>
+                        <span id="angleDisplay" class="text-white text-xs font-black tracking-tighter">📐 0°</span>
+                        <span id="dot" class="w-3 h-3 bg-red-500 rounded-full animate-pulse"></span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- QUIZ AREA -->
+            <div id="mainDisplay" class="kz-card rounded-3xl lg:rounded-[3rem] p-4 lg:p-8 flex-grow shadow-2xl relative overflow-y-auto flex flex-col">
+                
+                <!-- START SCREEN -->
+                <div id="intro" class="flex-grow flex flex-col items-center justify-center text-center space-y-4">
+                    <div class="text-6xl lg:text-7xl">🏠</div>
+                    <div class="space-y-1">
+                        <h1 class="text-xl lg:text-4xl font-black text-slate-800 tracking-tighter uppercase">Төлен Әбдік «Қонақтар»</h1>
+                        <p class="text-blue-500 font-bold text-[10px] lg:text-sm italic uppercase tracking-widest">Интеллектуалды тест</p>
+                    </div>
+                    <div class="bg-blue-50 p-4 rounded-2xl border-2 border-blue-100 w-full max-w-xl">
+                        <p class="text-[11px] lg:text-sm text-blue-700 leading-relaxed font-bold">
+                            Басыңызды иығыңызға қисайту арқылы жауап беріңіз. <br>
+                            Камера аймағы үлкейтілді. Сәттілік!
+                        </p>
+                    </div>
+                    <button id="startBtn" disabled class="pulse-effect w-full max-w-xs py-4 lg:py-5 bg-blue-600 rounded-[2rem] text-white font-black text-lg lg:text-xl shadow-2xl opacity-50 cursor-not-allowed transition-all hover:scale-105 active:scale-95">
+                        ЖҮКТЕЛУДЕ...
+                    </button>
+                </div>
+
+                <!-- GAME SCREEN -->
+                <div id="quiz" class="hidden flex-grow flex flex-col h-full">
+                    <div class="flex justify-between items-center mb-2 lg:mb-4 border-b border-slate-100 pb-2">
+                        <span class="text-[10px] lg:text-xs font-black text-blue-600 uppercase italic">Сұрақ <span id="qCount">1</span>/30</span>
+                        <div class="bg-yellow-400 px-3 py-1 lg:px-4 lg:py-1.5 rounded-full text-xs lg:text-base font-black text-slate-900 shadow-md">
+                            Ұпай: <span id="score">0</span>
+                        </div>
+                    </div>
+
+                    <div class="flex-grow flex flex-col items-center justify-center text-center py-2">
+                        <p id="question" class="text-base lg:text-2xl font-extrabold text-slate-800 leading-tight lg:leading-snug px-2"></p>
+                    </div>
+
+                    <!-- MOBILE OPTIONS -->
+                    <div class="lg:hidden flex flex-col gap-2 mt-2 pb-2">
+                        <button id="mobOpt0" onclick="submitAnswer(0)" class="p-3 bg-slate-50 rounded-xl font-bold text-xs border border-slate-200 active:bg-green-500 active:text-white transition-colors">...</button>
+                        <button id="mobOpt1" onclick="submitAnswer(1)" class="p-3 bg-slate-50 rounded-xl font-bold text-xs border border-slate-200 active:bg-blue-500 active:text-white transition-colors">...</button>
+                    </div>
+
+                    <div id="feedback" class="h-8 flex items-center justify-center font-black uppercase text-xs lg:text-xl tracking-widest"></div>
+                </div>
+
+                <!-- RESULT SCREEN -->
+                <div id="result" class="hidden flex-grow flex flex-col items-center justify-center text-center space-y-4">
+                    <div class="text-6xl lg:text-8xl">📚</div>
+                    <h2 class="text-xl lg:text-4xl font-black text-slate-900 tracking-tight uppercase">АЯҚТАЛДЫ!</h2>
+                    <div class="bg-blue-600 text-white p-6 lg:p-10 rounded-[3rem] w-full max-w-md shadow-2xl">
+                        <p class="text-5xl lg:text-8xl font-black leading-none"><span id="finalScore">0</span><span class="text-2xl lg:text-3xl opacity-40">/30</span></p>
+                    </div>
+                    <button onclick="location.reload()" class="text-blue-600 font-black hover:underline text-xs lg:text-base uppercase tracking-widest">Қайта бастау</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- RIGHT OPTION (Desktop) -->
+        <div id="opt1" onclick="submitAnswer(1)" class="hidden lg:flex lg:w-1/6 answer-panel bg-white/10 backdrop-blur-md rounded-l-[3rem] items-center justify-center p-6 text-white border-l-8 border-white/20">
+            <div class="text-center">
+                <p class="text-[10px] font-black uppercase tracking-widest opacity-50 mb-4 italic">Оң иық</p>
+                <h3 id="text1" class="text-xl font-bold leading-tight">...</h3>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        const rawQuestions = [
+            { q: "Шығарманың басында Ерғабыл шал неге ерте оянды?", o: ["Балаларын күткендіктен", "Малды өріске айдау үшін"], c: 0 },
+            { q: "Ерғабыл шал алғаш оянғанда кемпірінен нені сұрады?", o: ["Мәсісін", "Шақшасын"], c: 1 },
+            { q: "Шал кемпіріне «Өлсең, Бағиланы алып келемін» деп неге айтты?", o: ["Көңілденіп, қалжыңдап", "Ұрысып, ренжіп"], c: 0 },
+            { q: "Кер құлынның ағытылып кеткенін кемпірі неден көрді?", o: ["Ноқта сағағының байланбағанынан", "Тұсауының үзілгенінен"], c: 0 },
+            { q: "Ерғабыл шалдың жасы нешеде?", o: ["75-те", "85-те"], c: 0 },
+            { q: "Шалдың көз алдына өзінің жерлеу рәсімі кімдікіндей елестеді?", o: ["Айтыстікіндей", "Бектемірдікіндей"], c: 0 },
+            { q: "Сапабек әкесіне не деп телеграмма салған еді?", o: ["Бүгін келемін деп", "Кеше келемін деп"], c: 1 },
+            { q: "Сапабектің әйелінің есімі кім?", o: ["Тома", "Қаншайым"], c: 0 },
+            { q: "Немересі Жеңіс атасына неге жақын келмеді?", o: ["Атасын танымағандықтан", "Қазақша білмегендіктен"], c: 1 },
+            { q: "Сапабек әңгіме барысында қай елдерді атады?", o: ["Лондон, Будапешт, Италия", "Париж, Берлин, Жапония"], c: 0 },
+            { q: "Сапабек Жеңісті неге ауылда қалдырмады?", o: ["Орыс мектебі болмағандықтан", "Кемпірдің мазасын алады деп"], c: 0 },
+            { q: "Аспандиярдың негізгі мамандығы қандай?", o: ["Мұғалім", "Тракторшы"], c: 1 },
+            { q: "Ерғабыл шалдың жастық шағында ұнатқан жеңгесі?", o: ["Қаншайым", "Бағила"], c: 0 },
+            { q: "Сапабек қонақтарға қай елдің коньягын ұсынды?", o: ["Италиялық", "Югославиялық"], c: 1 },
+            { q: "Аспандиярдың дауысын Сапабек неге теңеді?", o: ["Опералық баритонға", "Халықтық тенорға"], c: 0 },
+            { q: "Ерғабыл шал Сапабектің әңгімелерін не деп атады?", o: ["Мылжың әңгіме", "Ғылыми жаңалық"], c: 0 },
+            { q: "Жеңіс ауылға келгенде ең алғаш қайда барғысы келді?", o: ["Көлге", "Мектепке"], c: 0 },
+            { q: "Абыл қарт Сапабекке тиісіп, Ерғабылдың несін аламын деді?", o: ["Ішігін", "Бөркін"], c: 0 },
+            { q: "Ерғабыл шал таяғын неге ешкімге бермеймін деді?", o: ["Өзіммен кетеді", "Баламдікі (Сапабектікі)"], c: 1 },
+            { q: "Шығармадағы Сапабектің мінезіне шалдың көзқарасы қандай?", o: ["Нағыз ер мінезді", "Ұсақтап кеткен"], c: 1 },
+            { q: "Ерғабыл шалдың әкесінің аты кім?", o: ["Бектемір", "Әйнекібай"], c: 0 },
+            { q: "Сапабек Италиядағы қай топтың тұрмысына аяныш білдірді?", o: ["Жұмысшылардың", "Кедейлердің"], c: 1 },
+            { q: "Тома самауыр көтеріп келе жатқан енесіне не деді?", o: ["«Аже, бер, дайте мне»", "«Шайды мен құямын»"], c: 0 },
+            { q: "Сапабек әңгімелеген коньякты қалай ішеді?", o: ["Стақанмен", "Бұрандалы тығынына құйып"], c: 1 },
+            { q: "Ерғабыл шал немересіне қандай орамалмен көзін сүртті?", o: ["Үлкен ақ орамалмен", "Көк шүберекпен"], c: 0 },
+            { q: "Аспандияр домбырамен қандай әнді бастады?", o: ["«Ей, қалқа»", "«Алтыбасар»"], c: 0 },
+            { q: "Сапабектер кеткенде Ерғабыл шал кемпіріне неге зекіді?", o: ["Жылама деу үшін", "Заттарды жина деу үшін"], c: 0 },
+            { q: "Ерғабыл шал уайымын басу үшін соңында не істеді?", o: ["Қорада қи ойды", "Намаз оқыды"], c: 0 },
+            { q: "Шалдың көңілі неге құлазыды?", o: ["Малының жоқтығына", "Ұрпақтарының жат болып бара жатқанына"], c: 1 },
+            { q: "Ерғабыл шал Жеңісті алып кет дегенде не деді?", o: ["«Өзіңдей қаңғыбас етіп шығар»", "«Бізбен қалсын»"], c: 0 }
+        ];
+
+        // Shuffle and map sides randomly
+        const questions = rawQuestions.map(q => {
+            const shouldSwap = Math.random() > 0.5;
+            if (shouldSwap) {
+                return { q: q.q, o: [q.o[1], q.o[0]], c: q.c === 0 ? 1 : 0 };
+            }
+            return q;
+        });
+
+        let currentIdx = 0, score = 0, isLocked = false, holdTimer = 0;
+        const HOLD_REQUIRED = 12;
+
+        const video = document.getElementById('webcam');
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+
+        function onResults(results) {
+            const loader = document.getElementById('cameraLoader'), dot = document.getElementById('dot'), startBtn = document.getElementById('startBtn');
+
+            if (loader) loader.classList.add('hidden');
+            if (dot) { dot.classList.replace('bg-red-500', 'bg-green-500'); }
+            if (startBtn) {
+                startBtn.disabled = false;
+                startBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+                startBtn.innerText = "БАСТАУ";
+            }
+
+            if (!canvas || !video) return;
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(results.image, 0, 0, canvas.width, canvas.height);
+
+            if (results.multiFaceLandmarks && results.multiFaceLandmarks.length > 0) {
+                const landmarks = results.multiFaceLandmarks[0];
+                const leftEye = landmarks[33], rightEye = landmarks[263];
+                const tilt = Math.atan2(rightEye.y - leftEye.y, rightEye.x - leftEye.x) * (180 / Math.PI);
+                
+                const tiltBar = document.getElementById('tiltBar'), angleDisplay = document.getElementById('angleDisplay');
+                if (tiltBar) tiltBar.style.left = `${Math.max(0, Math.min(100, 50 + (tilt * 2)))}%`;
+                if (angleDisplay) angleDisplay.innerText = `📐 ${Math.round(tilt)}°`;
+
+                if (!isLocked && document.getElementById('quiz').offsetParent !== null) processTilt(tilt);
+            }
+        }
+
+        function processTilt(tilt) {
+            const THRESHOLD = 15;
+            const o0 = document.getElementById('opt0'), o1 = document.getElementById('opt1');
+            const m0 = document.getElementById('mobOpt0'), m1 = document.getElementById('mobOpt1');
+
+            if (tilt > THRESHOLD) { // LEFT
+                if (o0) o0.classList.add('active-left');
+                if (o1) o1.classList.remove('active-right');
+                if (m0) m0.classList.add('active-left');
+                if (m1) m1.classList.remove('active-right');
+                checkHold(0);
+            } else if (tilt < -THRESHOLD) { // RIGHT
+                if (o1) o1.classList.add('active-right');
+                if (o0) o0.classList.remove('active-left');
+                if (m1) m1.classList.add('active-right');
+                if (m0) m0.classList.remove('active-left');
+                checkHold(1);
+            } else {
+                [o0, o1, m0, m1].forEach(el => el?.classList.remove('active-left', 'active-right'));
+                holdTimer = 0;
+            }
+        }
+
+        function checkHold(choice) {
+            holdTimer++;
+            if (holdTimer > HOLD_REQUIRED) {
+                submitAnswer(choice);
+                holdTimer = 0;
+            }
+        }
+
+        function submitAnswer(choice) {
+            if (isLocked) return;
+            isLocked = true;
+            const correct = questions[currentIdx].c;
+            const feedback = document.getElementById('feedback');
+
+            if (choice === correct) {
+                score++;
+                if (feedback) { 
+                    feedback.innerText = "ДҰРЫС! ✅"; 
+                    feedback.className = "mt-2 h-10 flex items-center justify-center font-black text-green-500 scale-110"; 
+                }
+            } else {
+                if (feedback) { 
+                    feedback.innerText = "ҚАТЕ! ❌"; 
+                    feedback.className = "mt-2 h-10 flex items-center justify-center font-black text-red-500"; 
+                }
+            }
+
+            document.getElementById('score').innerText = score;
+
+            setTimeout(() => {
+                currentIdx++;
+                isLocked = false;
+                if (feedback) feedback.innerText = "";
+                renderQuestion();
+            }, 1000);
+        }
+
+        function renderQuestion() {
+            if (currentIdx >= questions.length) {
+                document.getElementById('quiz').classList.add('hidden');
+                document.getElementById('result').classList.remove('hidden');
+                document.getElementById('finalScore').innerText = score;
+                return;
+            }
+            const q = questions[currentIdx];
+            document.getElementById('question').innerText = q.q;
+            document.getElementById('text0').innerText = q.o[0];
+            document.getElementById('text1').innerText = q.o[1];
+            document.getElementById('mobOpt0').innerText = q.o[0];
+            document.getElementById('mobOpt1').innerText = q.o[1];
+            document.getElementById('qCount').innerText = currentIdx + 1;
+
+            document.getElementById('opt0').className = "hidden lg:flex lg:w-1/6 answer-panel bg-white/10 backdrop-blur-md rounded-r-[3rem] items-center justify-center p-6 text-white border-r-8 border-white/20";
+            document.getElementById('opt1').className = "hidden lg:flex lg:w-1/6 answer-panel bg-white/10 backdrop-blur-md rounded-l-[3rem] items-center justify-center p-6 text-white border-l-8 border-white/20";
+        }
+
+        document.getElementById('startBtn').onclick = () => {
+            document.getElementById('intro').classList.add('hidden');
+            document.getElementById('quiz').classList.remove('hidden');
+            renderQuestion();
+        };
+
+        const faceMesh = new FaceMesh({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`});
+        faceMesh.setOptions({maxNumFaces: 1, refineLandmarks: true, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5});
+        faceMesh.onResults(onResults);
+
+        const camera = new Camera(video, {
+            onFrame: async () => { await faceMesh.send({image: video}); },
+            width: 640,
+            height: 480
+        });
+        camera.start();
+    </script>
+</body>
+</html>
